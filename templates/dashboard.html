@@ -1,0 +1,45 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FinSight</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3"></script>
+<style>
+body{font-family:system-ui,sans-serif;background:#f4f6f8;margin:0;padding:20px;color:#1d2433}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.card{background:#fff;border-radius:10px;padding:16px;box-shadow:0 1px 4px #0001}
+input,select{width:100%;padding:8px;margin:4px 0 10px;box-sizing:border-box}
+button{background:#2b5cff;color:#fff;border:0;padding:10px 16px;border-radius:8px}
+.big{font-size:28px;font-weight:700}
+</style></head><body>
+<h1>FinSight - Fraud Detection Dashboard</h1>
+<div class="grid">
+ <div class="card"><div>Fraud rate</div><div class="big" id="rate">-</div><div id="meta"></div></div>
+ <div class="card"><canvas id="cat"></canvas></div>
+ <div class="card"><canvas id="hour"></canvas></div>
+ <div class="card"><canvas id="imp"></canvas></div>
+ <div class="card"><h3>Assess a transaction</h3>
+  <label>Amount</label><input id="amount" type="number" value="1200">
+  <label>Hour (0-23)</label><input id="hour_in" type="number" value="2">
+  <label>Distance from home (km)</label><input id="dist" type="number" value="300">
+  <label>Transactions last 24h</label><input id="n24" type="number" value="8">
+  <label>Category</label><select id="catsel"><option>electronics</option><option>grocery</option><option>travel</option><option>dining</option><option>online</option><option>fuel</option></select>
+  <label>Card present</label><select id="cp"><option value="0">No</option><option value="1">Yes</option></select>
+  <button onclick="predict()">Check risk</button><div class="big" id="out"></div></div>
+</div>
+<script>
+async function load(){
+  const s = await (await fetch("/api/stats")).json();
+  document.getElementById("rate").textContent = s.fraud_rate + "%";
+  document.getElementById("meta").textContent = `${s.frauds} frauds / ${s.total} transactions | ROC-AUC ${s.metrics.roc_auc.toFixed(3)}`;
+  new Chart(cat,{type:"bar",data:{labels:Object.keys(s.by_category),datasets:[{label:"Fraud rate % by category",data:Object.values(s.by_category)}]}});
+  new Chart(hour,{type:"line",data:{labels:Object.keys(s.by_hour),datasets:[{label:"Frauds by hour",data:Object.values(s.by_hour)}]}});
+  const fi = Object.entries(s.metrics.feature_importance).sort((a,b)=>b[1]-a[1]).slice(0,8);
+  new Chart(imp,{type:"bar",data:{labels:fi.map(x=>x[0]),datasets:[{label:"Top features",data:fi.map(x=>x[1])}]},options:{indexAxis:"y"}});
+}
+async function predict(){
+  const body = {amount:+amount.value,hour:+hour_in.value,distance_from_home_km:+dist.value,
+    txn_last_24h:+n24.value,merchant_category:catsel.value,card_present:+cp.value};
+  const r = await (await fetch("/api/predict",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})).json();
+  out.textContent = `${r.risk} risk (${(r.fraud_probability*100).toFixed(1)}%)`;
+}
+load();
+</script></body></html>
